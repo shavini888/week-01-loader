@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week one loader</title>
+
+<!-- FONTS: Anton is a tall, heavy poster font. Inter is a clean font for small text. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+/*
+  VOICE   loud and playful, like a poster on a shop window
+  IDEA    a shop shutter: it counts up, then rolls up to show the window
+  PICTURE the giant counter, then the giant headline
+  COLOUR  hot orange ground, near-black ink, soft pink accent
+  TYPE    Anton for the big words, Inter for small text
+*/
+
+/* ---------- 1. COLOURS ----------
+   Variables let us name a colour once and reuse it everywhere.
+   Change these three lines and the whole page changes colour. */
+:root {
+  --orange: #ff5b1f;
+  --ink: #141414;
+  --pink: #ffd6e0;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+body {
+  background: var(--orange);
+  color: var(--ink);
+  font: 16px/1.5 Inter, system-ui, sans-serif;
+  overflow: hidden;          /* no scrolling while the loader is on screen */
+  min-height: 100vh;
+}
+
+/* ---------- 2. THE LOADER (the "shutter") ----------
+   position: fixed + inset: 0 means "cover the whole screen, stay put".
+   z-index: 10 puts it on top of everything else. */
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--ink);
+  color: var(--pink);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;   /* label at top, number at bottom */
+  padding: clamp(16px, 4vw, 48px);
+}
+
+.loader-label {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* The big number. clamp(min, preferred, max) makes it grow with the
+   screen width but never smaller than 96px or bigger than 320px. */
+.count {
+  font-family: Anton, Impact, sans-serif;
+  font-size: clamp(96px, 28vw, 320px);
+  line-height: 0.85;
+  font-variant-numeric: tabular-nums;   /* every digit same width, so it doesn't wobble */
+}
+
+/* The thin bar along the bottom. It starts at width 0 and JavaScript grows it. */
+.bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  width: 0%;
+  background: var(--orange);
+}
+
+/* ---------- 3. THE PAGE UNDERNEATH ---------- */
+.hero {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(16px, 4vw, 48px);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+
+.headline {
+  font-family: Anton, Impact, sans-serif;
+  font-weight: 400;
+  font-size: clamp(64px, 17vw, 260px);
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+/* THE MASK TRICK (the most important idea on this page):
+   each line sits inside a box with overflow: hidden.
+   We push the words down out of the box, so they are invisible.
+   Then we slide them back up, and they look like they rise out of a slot. */
+.line { display: block; overflow: hidden; }
+.line span { display: block; }
+
+.bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.bottom p { max-width: 34ch; }
+
+button {
+  font: 600 16px Inter, sans-serif;
+  background: var(--ink);
+  color: var(--pink);
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 22px;
+  min-height: 44px;
+  cursor: pointer;
+}
+button:focus-visible { outline: 3px solid var(--pink); outline-offset: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ============ THE LOADER ============ -->
+<div class="loader" id="loader">
+  <p class="loader-label">Opening the shop…</p>
+  <p class="count" id="count">0</p>
+  <div class="bar" id="bar"></div>
+</div>
+
+<!-- ============ THE PAGE ============ -->
+<main class="hero">
+  <div class="top">
+    <span>Choco Nest</span>
+    <span>Week 01 · Loader</span>
+  </div>
+
+  <h1 class="headline">
+    <span class="line"><span>Fresh</span></span>
+    <span class="line"><span>off the</span></span>
+    <span class="line"><span>grill.</span></span>
+  </h1>
+
+  <div class="bottom">
+    <p>A counter runs to 100, the dark shutter rolls up, and the headline rises line by line.</p>
+    <button id="replay" type="button">Replay</button>
+  </div>
+</main>
+
+<!-- GSAP is the animation library most studio sites use. One line loads it. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+<script>
+{
+  // Grab the parts of the page we want to move.
+  const loader = document.getElementById('loader');
+  const count  = document.getElementById('count');
+  const bar    = document.getElementById('bar');
+  const lines  = document.querySelectorAll('.line span');
+
+  function play() {
+    // Reset everything to the starting position (so Replay works).
+    gsap.set(loader, { yPercent: 0 });
+    gsap.set(bar, { width: '0%' });
+    gsap.set(lines, { yPercent: 110 });   // push each line down, out of its mask
+    count.textContent = '0';
+
+    // A TIMELINE is a list of animations that play one after another.
+    const tl = gsap.timeline();
+
+    // STEP 1: count from 0 to 100 over 2.2 seconds.
+    // GSAP can animate any number, not just things you see.
+    // We animate "progress.value" and, on every frame, write it into the page.
+    const progress = { value: 0 };
+    tl.to(progress, {
+      value: 100,
+      duration: 2 ,
+      ease: 'power2.inOut',              // starts slow, speeds up, ends slow
+      onUpdate: () => {
+        count.textContent = Math.round(progress.value);
+        bar.style.width = progress.value + '%';
+      }
+    });
+
+    // STEP 2: roll the shutter up, off the top of the screen.
+    // yPercent: -100 means "move up by 100% of your own height".
+    tl.to(loader, {
+      yPercent: -100,
+      duration: 0.9,
+      ease: 'power4.inOut'
+    }, '+=0.2');                         // wait 0.2s after the count finishes
+
+    // STEP 3: lift each headline line back into its mask.
+    // stagger: 0.12 starts each line 0.12s after the one before.
+    // '-=0.4' starts this step 0.4s BEFORE step 2 ends, so they overlap smoothly.
+    tl.to(lines, {
+      yPercent: 0,
+      duration: 1,
+      ease: 'power4.out',
+      stagger: 0.12
+    }, '-=0.4');
+  }
+
+  // If someone has asked their computer for less motion, skip the show.
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (calm) {
+    loader.style.display = 'none';
+  } else {
+    play();
+  }
+
+  document.getElementById('replay').addEventListener('click', () => {
+    loader.style.display = '';
+    play();
+  });
+}
+</script>
+</body>
+</html>
